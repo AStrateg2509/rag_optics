@@ -212,7 +212,7 @@ bash scripts/demo_lr4.sh data/samples/scan_3pages.pdf              # созда�
 - [x] Подготовка к сдаче составлена по разделу 8: `defense/lr4.md` (сценарий 5–7 мин, теория, вопросы с ответами) и `defense/lr4-cheatsheet.md`; команды проверены запуском.
 - [ ] Отчёт `docs/reports/lr4.md` составлен по шаблону: настоящий вывод консоли, схемы, листинги; список TODO (скриншоты) закрыт.
 - [x] Пройден сценарий сдачи из `defense/lr4.md` (репетиция).
-- [ ] PR `lr4-rabbitmq-ws` → `main`.
+- [x] [PR №4](https://github.com/AStrateg2509/rag_optics/pull/4) `lr4-rabbitmq-ws` → `main`.
 
 ## 7. Подводные камни
 

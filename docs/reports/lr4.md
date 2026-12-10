@@ -4,7 +4,7 @@
 **Выполнил** — Кравченко Иван Антонович, группа 6402-010302D  
 **Проверил** — ____________________  
 **Дата прогона** — 10.12.2026  
-**Репозиторий** — [CO-RAG](https://github.com/AStrateg2509/rag_optics), ветка `lr4-rabbitmq-ws`.
+**Репозиторий** — [CO-RAG](https://github.com/AStrateg2509/rag_optics), ветка `lr4-rabbitmq-ws`, [PR №4](https://github.com/AStrateg2509/rag_optics/pull/4).
 
 ## 1. Цель и задание
 
