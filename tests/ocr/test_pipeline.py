@@ -32,8 +32,12 @@ async def case(session, tmp_path, monkeypatch):
 
     @asynccontextmanager
     async def sessions():
-        yield session
-        await session.commit()
+        try:
+            yield session
+            await session.commit()
+        except BaseException:
+            await session.rollback()
+            raise
 
     settings = SimpleNamespace(SCANS_DIR=tmp_path, OCR_MODEL="test", OCR_UNLOAD_AFTER_JOB=True)
     monkeypatch.setattr("corag_ocr.pipeline.unload_ollama", AsyncMock())
@@ -85,3 +89,22 @@ async def test_page_failure(case):
     event = pipeline.publish.await_args.args[0]
     assert event.event == "ocr.failed" and event.data.page_number == 1
     pipeline.engine.unload.assert_called_once()
+
+
+async def test_crash_inside_page_transaction(case, session, monkeypatch):
+    pipeline, msg, _, _ = case
+
+    class PowerLoss(BaseException):
+        pass
+
+    async def interrupt(*args):
+        raise PowerLoss()
+
+    with monkeypatch.context() as patch:
+        patch.setattr(OcrJobRepository, "inc_progress", interrupt)
+        with pytest.raises(PowerLoss):
+            await pipeline.process(msg)
+    assert await PageRepository(session).list_by_issue(msg.issue_id) == []
+    assert (await OcrJobRepository(session).get_or_raise(msg.job_id)).pages_done == 0
+    await pipeline.process(msg)
+    assert [call.args[1] for call in pipeline.engine.recognize.call_args_list] == [1, 1, 2, 3]

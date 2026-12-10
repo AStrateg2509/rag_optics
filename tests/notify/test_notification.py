@@ -47,3 +47,6 @@ def test_handshake(monkeypatch):
         assert exc.value.code == 1008
     with client.websocket_connect("/ws?token=" + token()) as socket:
         assert socket.receive_json() == {"event": "connected", "role": "admin"}
+        progress = OcrProgress(data=Progress(job_id=7, pages_done=1, pages_total=3))
+        socket.portal.call(app.state.manager.send, progress)
+        assert socket.receive_json() == progress.model_dump(mode="json")

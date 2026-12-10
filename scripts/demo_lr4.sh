@@ -9,8 +9,13 @@ password=${SEED_ADMIN_PASSWORD:-$(uv run python -c 'from dotenv import dotenv_va
 token=$(curl -fsS "$base/auth/login" -d username=admin@corag.local --data-urlencode "password=$password" | jq -er .access_token)
 auth=(-H "Authorization: Bearer $token")
 # Отдельный демонстрационный выпуск сохраняет ранее загруженные сканы.
-year=2027
-number=$((1 + RANDOM % 32000))
+# Фильтр RAG принимает год. Отделяем новый скан от копий прошлых демонстраций.
+for ((year=2027; year<=2100; year++)); do
+    count=$(curl -fsS "$base/issues?year=$year&limit=1" "${auth[@]}" | jq -er '.total')
+    (( count > 0 )) || break
+done
+(( year <= 2100 )) || { echo "Свободный демонстрационный год не найден" >&2; exit 1; }
+number=1
 issue=$(curl -fsS "$base/issues" "${auth[@]}" --json "{\"year\":$year,\"number\":$number}" | jq -er .id)
 curl -fsS "$base/issues/$issue/scan" "${auth[@]}" -F "file=@$pdf;type=application/pdf" >/dev/null
 job=$(curl -fsS -X POST "$base/issues/$issue/ocr" "${auth[@]}" | jq -er .id)
