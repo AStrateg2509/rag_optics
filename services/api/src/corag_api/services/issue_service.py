@@ -67,6 +67,7 @@ class IssueService:
 
     async def delete(self, issue_id: int) -> None:
         """Удаление выпуска; страницы, статьи, чанки и задачи удаляет БД каскадом."""
+        await self.issues.require_idle_worker(issue_id)
         issue = await self.issues.get_or_raise(issue_id)
         if issue.status is IssueStatus.OCR_IN_PROGRESS:
             raise Conflict(f"выпуск {issue_id}: идёт OCR, удалять нельзя")
@@ -82,6 +83,7 @@ class IssueService:
         Файл копируется на диск порциями (целиком в память не читается) во временный *.part;
         после проверки PyMuPDF он атомарно переименовывается в SCANS_DIR/{year}-{number}.pdf.
         """
+        await self.issues.require_idle_worker(issue_id)
         issue = await self.issues.get_or_raise(issue_id)
         if issue.status is IssueStatus.OCR_IN_PROGRESS:
             raise Conflict(f"выпуск {issue_id}: идёт OCR, скан заменить нельзя")

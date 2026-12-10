@@ -18,7 +18,8 @@ from corag_contracts.events import (
 )
 from corag_db.enums import IssueStatus, JobStatus
 from corag_db.repositories import IssueRepository, OcrJobRepository, PageRepository
-from corag_ocr.engine import page_count, unload_ollama
+from corag_ocr.engine import OcrEngine, page_count, unload_ollama
+from corag_ocr.settings import Settings
 
 log = logging.getLogger(__name__)
 
@@ -28,7 +29,7 @@ class JobFailed(Exception):
 
 
 class Pipeline:
-    def __init__(self, settings, sessions, engine, rag, publish):
+    def __init__(self, settings: Settings, sessions, engine: OcrEngine, rag, publish):
         self.settings = settings
         self.sessions = sessions
         self.engine = engine
@@ -43,7 +44,7 @@ class Pipeline:
                 raise JobFailed("некорректная ссылка на задачу")
             issue = await IssueRepository(session).get_or_raise(msg.issue_id)
             latest = await jobs.latest_id(issue.id)
-            if latest != job.id:
+            if latest != job.id or issue.status == IssueStatus.UPLOADED:
                 return
             if job.status == JobStatus.FAILED:
                 raise JobFailed(job.error)
@@ -123,5 +124,6 @@ class Pipeline:
                 await asyncio.to_thread(self.engine.unload)
         async with self.sessions() as session:
             issues = IssueRepository(session)
+            await PageRepository(session).trim_after(job.issue_id, total)
             await issues.set_status(await issues.get_or_raise(job.issue_id), IssueStatus.OCR_DONE)
             return await OcrJobRepository(session).mark_done(job.id)

@@ -3,10 +3,10 @@
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 
 from corag_db.enums import IssueStatus
-from corag_db.exceptions import NotFound
+from corag_db.exceptions import Conflict, NotFound
 from corag_db.models import Article, Chunk, Issue, Page
 from corag_db.repositories.base import BaseRepository
 
@@ -21,6 +21,17 @@ class IssueWithCounts:
 
 class IssueRepository(BaseRepository[Issue]):
     model = Issue
+
+    async def lock_issue(self, issue_id: int) -> None:
+        """Удерживать выпуск до конца транзакции обработки сообщения."""
+        await self.session.execute(text("SELECT pg_advisory_xact_lock(:id)"), {"id": issue_id})
+
+    async def require_idle_worker(self, issue_id: int) -> None:
+        acquired = await self.session.scalar(
+            text("SELECT pg_try_advisory_xact_lock(:id)"), {"id": issue_id}
+        )
+        if not acquired:
+            raise Conflict(f"выпуск {issue_id} уже обрабатывается")
 
     async def list(
         self, limit: int = 50, offset: int = 0, *, year: int | None = None

@@ -69,9 +69,11 @@ async def test_resume_after_commit_and_index_failure(case, session):
     assert [call.args[1] for call in pipeline.engine.recognize.call_args_list] == [1, 2, 3]
     assert len(await PageRepository(session).list_by_issue(issue.id)) == 3
     assert pipeline.publish.await_args.args[0].event == "issue.indexed"
+    await PageRepository(session).upsert(issue.id, 4, "лишняя страница старого выпуска", "test")
     new = await OcrJobRepository(session).create_active(issue.id, msg.requested_by)
     await pipeline.process(msg.model_copy(update={"job_id": new.id}))
     assert pipeline.engine.recognize.call_count == 6
+    assert len(await PageRepository(session).list_by_issue(issue.id)) == 3
 
 
 async def test_page_failure(case):

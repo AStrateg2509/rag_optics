@@ -5,6 +5,7 @@ import logging
 import re
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from typing import Protocol
 
 import httpx
 import pymupdf
@@ -29,9 +30,15 @@ async def unload_ollama(settings: Settings):
         response.raise_for_status()
 
 
-def page_count(path):
+def page_count(path: Path) -> int:
     with pymupdf.open(path) as doc:
         return len(doc)
+
+
+class OcrEngine(Protocol):
+    def load(self) -> None: ...
+    def recognize(self, path: Path, page_number: int) -> str: ...
+    def unload(self) -> None: ...
 
 
 class DeepSeekOcrEngine:

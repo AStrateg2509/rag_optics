@@ -2,7 +2,7 @@
 
 import logging
 
-from aio_pika.exceptions import AMQPException
+from aio_pika.exceptions import AMQPException, ChannelInvalidStateError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from corag_api.errors import ServiceUnavailable
@@ -40,8 +40,7 @@ class OcrService:
         (транзакция не завершена или вовсе откатится).
         """
         # Воркер удерживает эту блокировку до завершения IndexIssue.
-        if not await self.jobs.try_lock_issue(issue_id):
-            raise Conflict(f"выпуск {issue_id} уже обрабатывается")
+        await self.issues.require_idle_worker(issue_id)
         issue = await self.issues.get_or_raise(issue_id)
         if issue.status not in STARTABLE:
             raise Conflict(
@@ -59,11 +58,11 @@ class OcrService:
         )
         try:
             await self.publisher.publish_job(message)
-        except (OSError, TimeoutError, AMQPException):
+        except (OSError, AMQPException, ChannelInvalidStateError):
             # Подтверждение могло потеряться. Повтор имеет тот же job_id.
             try:
                 await self.publisher.publish_job(message)
-            except (OSError, TimeoutError, AMQPException) as exc:
+            except (OSError, AMQPException, ChannelInvalidStateError) as exc:
                 locked = await self.jobs.get_for_update(job.id)
                 if locked and locked.status == JobStatus.QUEUED:
                     await self.jobs.mark_failed(job.id, "не получено подтверждение RabbitMQ")
@@ -74,7 +73,7 @@ class OcrService:
             await self.publisher.publish_event(
                 OcrQueued(data=JobData(job_id=job.id, issue_id=issue.id))
             )
-        except (OSError, TimeoutError, AMQPException):
+        except (OSError, AMQPException, ChannelInvalidStateError):
             log.exception("[api] задача %d отправлена, сбой уведомления ocr.queued", job.id)
         return job
 

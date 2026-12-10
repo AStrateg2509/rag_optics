@@ -37,13 +37,15 @@ class AmqpPublisher:
             return self.topology
 
     async def publish_job(self, job: OcrJobMessage):
-        topology = await self.connect()
-        await publish(topology.ocr, "ocr.jobs", job)
+        async with asyncio.timeout(10):
+            topology = await self.connect()
+            await publish(topology.ocr, "ocr.jobs", job)
         log.info("[api] → ocr.jobs job=%d", job.job_id)
 
     async def publish_event(self, event: EventEnvelope):
-        topology = await self.connect()
-        await topology.publish_event(event)
+        async with asyncio.timeout(10):
+            topology = await self.connect()
+            await topology.publish_event(event)
         log.info("[api] → %s", event.event)
 
     async def close(self):

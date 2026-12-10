@@ -2,7 +2,7 @@
 
 from collections.abc import Sequence
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from corag_db.models import Page
@@ -37,6 +37,12 @@ class PageRepository(BaseRepository[Page]):
         # populate_existing: если страница уже в identity map, обновить её атрибуты
         result = await self.session.scalars(stmt, execution_options={"populate_existing": True})
         return result.one()
+
+    async def trim_after(self, issue_id: int, last_number: int) -> None:
+        """Убрать хвост предыдущего скана при замене выпуска более коротким PDF."""
+        await self.session.execute(
+            delete(Page).where(Page.issue_id == issue_id, Page.page_number > last_number)
+        )
 
     async def list_by_issue(self, issue_id: int) -> Sequence[Page]:
         stmt = select(Page).where(Page.issue_id == issue_id).order_by(Page.page_number)

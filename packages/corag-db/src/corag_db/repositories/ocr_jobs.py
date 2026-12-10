@@ -2,7 +2,7 @@
 
 from datetime import UTC, datetime
 
-from sqlalchemy import select, text, update
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 
 from corag_db.enums import JobStatus
@@ -15,17 +15,6 @@ ACTIVE_INDEX = "ux_ocr_jobs_active"
 
 class OcrJobRepository(BaseRepository[OcrJob]):
     model = OcrJob
-
-    async def lock_issue(self, issue_id: int) -> None:
-        """Удерживать выпуск до конца транзакции обработки сообщения."""
-        await self.session.execute(text("SELECT pg_advisory_xact_lock(:id)"), {"id": issue_id})
-
-    async def try_lock_issue(self, issue_id: int) -> bool:
-        return bool(
-            await self.session.scalar(
-                text("SELECT pg_try_advisory_xact_lock(:id)"), {"id": issue_id}
-            )
-        )
 
     async def get_for_update(self, job_id: int) -> OcrJob | None:
         stmt = select(OcrJob).where(OcrJob.id == job_id).with_for_update()
