@@ -15,6 +15,7 @@ class ApiSettings(BaseSettings):
     # .env ищется вверх от текущего каталога, как в corag-db
     model_config = DbSettings.model_config
 
+    AMQP_URL: str = "amqp://localhost/"
     DATABASE_URL: str = "postgresql+asyncpg://corag:corag@localhost:5432/corag"
     # Каталог сканов; scan_path выпуска хранится относительно него
     SCANS_DIR: Path = Path("data/scans")

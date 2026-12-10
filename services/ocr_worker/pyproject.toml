@@ -1,0 +1,9 @@
+[project]
+name = "corag-ocr"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = ["corag-db", "corag-contracts", "pydantic-settings", "httpx", "pymupdf", "torch==2.6.0", "torchvision==0.21.0", "transformers==4.46.3", "einops", "addict", "easydict", "matplotlib", "accelerate"]
+
+[build-system]
+requires = ["uv_build>=0.12,<0.13"]
+build-backend = "uv_build"

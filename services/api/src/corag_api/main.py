@@ -8,10 +8,11 @@ import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
+from aio_pika.exceptions import AMQPException
 from fastapi import FastAPI
 
 from corag_api.errors import register_exception_handlers
-from corag_api.publishers import LoggingPublisher
+from corag_api.publishers import AmqpPublisher
 from corag_api.routers import (
     articles,
     auth,
@@ -62,9 +63,17 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         engine.url.render_as_string(hide_password=True),
         settings.RAG_ADDR,
     )
-    yield
-    await app.state.rag_client.close()
-    await engine.dispose()
+    app.state.publisher = AmqpPublisher(settings.AMQP_URL)
+    try:
+        try:
+            await app.state.publisher.connect()
+        except (OSError, TimeoutError, AMQPException):
+            log.warning("[api] RabbitMQ недоступен, повтор при постановке задачи")
+        yield
+    finally:
+        await app.state.publisher.close()
+        await app.state.rag_client.close()
+        await engine.dispose()
     log.info("[api] остановка: gRPC-канал и пул соединений закрыты")
 
 
@@ -85,6 +94,4 @@ def create_app() -> FastAPI:
     routers = (auth, users, issues, pages, articles, authors, keywords, ocr_jobs, rag, health)
     for module in routers:
         app.include_router(module.router)
-    # Заглушка брокера; в ЛР4 здесь будет AmqpPublisher
-    app.state.publisher = LoggingPublisher()
     return app
