@@ -8,6 +8,9 @@ dependencies = [
     "corag-contracts",
     "corag-db",
     "corag-rag",
+    "corag-ocr",
+    "corag-notify",
+    "ws-client",
 ]
 
 [dependency-groups]
@@ -31,6 +34,9 @@ corag-db = { workspace = true }
 corag-api = { workspace = true }
 corag-contracts = { workspace = true }
 corag-rag = { workspace = true }
+corag-ocr = { workspace = true }
+corag-notify = { workspace = true }
+ws-client = { workspace = true }
 
 [tool.ruff]
 line-length = 100

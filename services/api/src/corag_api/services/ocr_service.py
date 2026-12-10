@@ -2,11 +2,13 @@
 
 import logging
 
+from aio_pika.exceptions import AMQPException, ChannelInvalidStateError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from corag_api.errors import ServiceUnavailable
 from corag_api.publishers import JobPublisher
-from corag_contracts.events import OcrJobMessage
-from corag_db.enums import IssueStatus
+from corag_contracts.events import JobData, OcrJobMessage, OcrQueued
+from corag_db.enums import IssueStatus, JobStatus
 from corag_db.exceptions import Conflict
 from corag_db.models import OcrJob, User
 from corag_db.repositories import IssueRepository, OcrJobRepository
@@ -37,6 +39,8 @@ class OcrService:
         Если опубликовать раньше, воркер может взять задачу, которой ещё нет в БД
         (транзакция не завершена или вовсе откатится).
         """
+        # Воркер удерживает эту блокировку до завершения IndexIssue.
+        await self.issues.require_idle_worker(issue_id)
         issue = await self.issues.get_or_raise(issue_id)
         if issue.status not in STARTABLE:
             raise Conflict(
@@ -49,11 +53,28 @@ class OcrService:
         log.info("[api] ocr job_id=%d issue_id=%d: queued, commit выполнен", job.id, issue.id)
 
         assert issue.scan_path is not None  # статус uploaded и выше означает, что скан загружен
-        await self.publisher.publish_job(
-            OcrJobMessage(
-                job_id=job.id, issue_id=issue.id, scan_path=issue.scan_path, requested_by=user.id
-            )
+        message = OcrJobMessage(
+            job_id=job.id, issue_id=issue.id, scan_path=issue.scan_path, requested_by=user.id
         )
+        try:
+            await self.publisher.publish_job(message)
+        except (OSError, AMQPException, ChannelInvalidStateError):
+            # Подтверждение могло потеряться. Повтор имеет тот же job_id.
+            try:
+                await self.publisher.publish_job(message)
+            except (OSError, AMQPException, ChannelInvalidStateError) as exc:
+                locked = await self.jobs.get_for_update(job.id)
+                if locked and locked.status == JobStatus.QUEUED:
+                    await self.jobs.mark_failed(job.id, "не получено подтверждение RabbitMQ")
+                    await self.issues.set_status(issue, IssueStatus.FAILED)
+                    await self.session.commit()
+                    raise ServiceUnavailable("не удалось поставить задачу OCR") from exc
+        try:
+            await self.publisher.publish_event(
+                OcrQueued(data=JobData(job_id=job.id, issue_id=issue.id))
+            )
+        except (OSError, AMQPException, ChannelInvalidStateError):
+            log.exception("[api] задача %d отправлена, сбой уведомления ocr.queued", job.id)
         return job
 
     async def get_job(self, job_id: int) -> OcrJob:

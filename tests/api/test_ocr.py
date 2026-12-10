@@ -68,3 +68,25 @@ async def test_job_status(client, admin, researcher, uploaded_issue):
     ).status_code == 403
     assert (await client.get("/ocr-jobs/999999", headers=admin.headers)).status_code == 404
     assert (await client.post("/issues/999999/ocr", headers=admin.headers)).status_code == 404
+
+
+async def test_unavailable_broker(client, admin, uploaded_issue, publisher, monkeypatch):
+    async def unavailable(_):
+        raise OSError("offline")
+
+    monkeypatch.setattr(publisher, "publish_job", unavailable)
+    url = f"/issues/{uploaded_issue['id']}"
+    assert (await client.post(url + "/ocr", headers=admin.headers)).status_code == 503
+    assert (await client.get(url, headers=admin.headers)).json()["status"] == "failed"
+
+
+async def test_notification_failure_after_delivery(
+    client, admin, uploaded_issue, publisher, monkeypatch
+):
+    async def unavailable(_):
+        raise OSError("offline")
+
+    monkeypatch.setattr(publisher, "publish_event", unavailable)
+    resp = await client.post(f"/issues/{uploaded_issue['id']}/ocr", headers=admin.headers)
+    assert resp.status_code == 202
+    assert len(publisher.jobs) == 1

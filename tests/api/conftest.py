@@ -43,6 +43,9 @@ class RecordingPublisher:
         self.jobs: list[OcrJobMessage] = []
         self.events: list[str] = []  # общий журнал с шпионом commit (тест порядка)
 
+    async def publish_event(self, event):
+        self.events.append(event.event)
+
     async def publish_job(self, job: OcrJobMessage) -> None:
         self.jobs.append(job)
         self.events.append("publish")

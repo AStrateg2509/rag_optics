@@ -22,6 +22,7 @@ router = APIRouter(
     summary="Запустить OCR выпуска: задача ставится в очередь",
     responses={
         404: {"model": ErrorOut, "description": "Выпуск не найден"},
+        503: {"model": ErrorOut, "description": "Ошибка отправки задания в RabbitMQ"},
         409: {"model": ErrorOut, "description": "Нет скана, идёт OCR или есть активная задача"},
     },
 )
