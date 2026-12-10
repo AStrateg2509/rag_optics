@@ -1,5 +1,72 @@
 # CO-RAG
 
+## Полный стек ЛР5
+
+Для запуска нужны Docker Desktop с WSL2-бэкендом, интеграция дистрибутива Ubuntu, Windows-драйвер NVIDIA и доступ к реестрам образов, PyTorch, Hugging Face и Ollama. В проекте используется RTX 3060 Ti с 8 ГБ VRAM. Учитывайте место на **Windows-диске с виртуальным диском Docker Desktop**: одни веса и образы занимают десятки гигабайт, во время сборки дополнительно растёт кэш. Проверка GPU из WSL:
+
+```bash
+docker run --rm --gpus all nvidia/cuda:12.4.1-base-ubuntu22.04 nvidia-smi
+```
+
+Из корня репозитория скопируйте настройки, замените пароли и секрет JWT в локальном файле, затем запустите стек:
+
+```bash
+cp .env.example .env
+docker compose up --build -d
+docker compose ps -a
+```
+
+Значения пользователя и пароля в `CONTAINER_DATABASE_URL` и `CONTAINER_AMQP_URL` должны совпадать с учётными данными соответствующего сервиса. Спецсимволы в URL задаются в percent-encoding. Compose читает локальный `.env` и передаёт каждому процессу нужные ему поля. Начальная учётная запись — `admin@corag.local`, пароль берётся из `SEED_ADMIN_PASSWORD` при первом создании.
+
+| Адрес по умолчанию | Что открыть |
+| --- | --- |
+| http://localhost/ | Стартовая страница Nginx |
+| http://localhost/api/docs | Swagger UI с рабочим префиксом API |
+| http://localhost/api/health | Состояние API и БД |
+| ws://localhost/ws | Уведомления с JWT через существующий консольный клиент |
+
+Порт задаёт `NGINX_PORT`. При его изменении обновите `API_BASE_URL` и `WS_URL` для клиента. На старте `migrate` доводит схему до Alembic head и создаёт администратора. `llm-init` проверяет наличие модели и при необходимости скачивает её в Ollama. Оба контейнера завершаются с кодом 0. RAG открывает gRPC после загрузки и прогрева Jina на CPU. Первый запуск OCR отдельно скачивает DeepSeek-OCR. Долгоживущие контейнеры должны перейти в healthy.
+
+```mermaid
+flowchart LR
+    client[Браузер / WS-клиент] --> nginx
+    nginx --> api
+    nginx --> notification
+    api --> postgres
+    api --> rabbitmq
+    api --> rag
+    rabbitmq --> notification
+    rabbitmq --> worker[ocr-worker]
+    worker --> postgres
+    worker --> rag
+    worker --> llm
+    rag --> postgres
+    rag --> llm
+```
+
+В сети `frontend` Nginx обращается к API и Notification. В сети `backend` сервисы используют имена Compose. Внешние порты PostgreSQL, RabbitMQ, gRPC и Ollama требуются только при запуске из раздела ЛР4. Том `pgdata` хранит базу, `rabbitdata` — очереди, `scans` — PDF, `models` — общий кэш Hugging Face, `ollama` — LLM. Команда `docker compose down` сохраняет эти тома.
+
+### Сквозная проверка
+
+Для демонстрации нужны Bash, curl, jq, uv и PDF с известным ответом. Скан для следующего примера готовится по инструкции ЛР4 ниже. В первом терминале запустите клиент и введите пароль администратора. Во втором запустите демо:
+
+```bash
+uv run --package ws-client ws-client --email admin@corag.local
+```
+
+```bash
+bash scripts/demo_lr5.sh data/samples/scan_ru.pdf 'Какова предельная энергетическая эффективность для фундаментального гауссова пучка?'
+```
+
+Демо создаёт отдельный выпуск, ждёт индексации, проверяет ссылку в ответе RAG и **перезапускает весь стек** через down/up. После перезапуска оно снова читает первую страницу и задаёт вопрос по тому же выпуску. В первом терминале видны события прогресса и завершения. Для диагностики откройте `docker compose logs -f api rag ocr-worker notification`.
+
+### Что проверить на GPU в WSL2
+
+1. Сверьте название карты в контрольном контейнере NVIDIA и в рабочем OCR-контейнере: `docker compose exec ocr-worker python -c "import torch; print(torch.version.cuda, torch.cuda.get_device_name(0))"`.
+2. Проверьте сборку RAG: `docker compose exec rag python -c "import torch; print(torch.__version__, torch.version.cuda)"`. Ожидаются CPU-сборка и `None`.
+3. После первого содержательного ответа посмотрите `docker compose exec llm ollama ps`. Во время OCR наблюдайте за `nvidia-smi` и логом воркера. Воркер выгружает LLM перед DeepSeek-OCR и освобождает память при `OCR_UNLOAD_AFTER_JOB=true`. Для 8 ГБ по умолчанию выбраны `tiny` и `eager`. Вопрос по новому скану задавайте после события `issue.indexed`.
+4. Откройте ссылку на страницу из ответа через Swagger, сравните текст с PDF и сохраните скриншоты Docker Desktop и GPU для отчёта.
+
 ## Запуск ЛР4
 
 Из корня workspace установите зависимости через `uv sync`. Перенесите настройки ЛР4 из [.env.example](.env.example) в локальный `.env`. Имя и пароль RabbitMQ в `AMQP_URL` должны соответствовать `RABBITMQ_USER` и `RABBITMQ_PASSWORD`. API и воркер используют один каталог `SCANS_DIR`. Базе нужна схема ЛР1 и пользователи из сида. Для первого запуска Ollama скачайте модель из `LLM_MODEL`.

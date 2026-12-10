@@ -1,0 +1,15 @@
+.git
+.venv
+.env
+.env.*
+**/__pycache__
+*.pyc
+.*_cache
+data
+models
+docs
+defense
+plans
+tests
+postman
+.postman
