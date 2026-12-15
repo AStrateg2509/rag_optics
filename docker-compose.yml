@@ -48,7 +48,7 @@ services:
     image: rabbitmq:3-management
     environment:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:?}
-      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?}
+      RABBITMQ_DEFAULT_PASS: ${CONTAINER_RABBITMQ_PASSWORD:-${RABBITMQ_PASSWORD:?}}
     volumes:
       - rabbitdata:/var/lib/rabbitmq
       - ./deploy/rabbitmq/rabbitmq.conf:/etc/rabbitmq/rabbitmq.conf:ro

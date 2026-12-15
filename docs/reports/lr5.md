@@ -2,7 +2,7 @@
 
 **Дисциплина** — Технологии сетевого программирования
 **Выполнил** — Кравченко Иван Антонович, группа 6402-010302D
-**Проверил** — ____________________
+**Проверил** — Кашапов Артем Ильясович
 **Дата прогона** — 11.12.2026
 **Репозиторий** — [CO-RAG](https://github.com/AStrateg2509/rag_optics), ветка lr5-docker.
 
@@ -125,6 +125,13 @@ issue=1 job=1
 "answer": "Предельная энергетическая эффективность для фундаментального Гауссова пучка не может превышать 50 % [1].",
 …
 После перезапуска выпуск 1, распознанная страница и источники доступны.
+```
+
+В выпуске №1 распознаны три страницы, после индексации получено 11 фрагментов. В журнале PyTorch пик зарезервированной памяти достиг 6702 МиБ. В конфигурации Tiny распознавание с первой загрузкой весов заняло 700,6 с. Поэтому на защите используется прогретый стенд и запись холодного запуска.
+
+```text
+ocr-worker-1    | INFO:corag_ocr.engine:[ocr] пик CUDA 6702 MiB
+ocr-worker-1    | INFO:corag_ocr.pipeline:[ocr] job=1 page=3/3 chars=4164
 ```
 
 Размеры образов по docker images.
@@ -251,7 +258,7 @@ services:
     image: rabbitmq:3-management
     environment:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:?}
-      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?}
+      RABBITMQ_DEFAULT_PASS: ${CONTAINER_RABBITMQ_PASSWORD:-${RABBITMQ_PASSWORD:?}}
     volumes:
       - rabbitdata:/var/lib/rabbitmq
       - ./deploy/rabbitmq/rabbitmq.conf:/etc/rabbitmq/rabbitmq.conf:ro
@@ -524,6 +531,8 @@ WS_URL=ws://localhost/ws
 LR5_PROJECT_NAME=corag-lr5
 # При изменении учётных данных укажите их и здесь. Спецсимволы в URL кодируются.
 CONTAINER_DATABASE_URL=postgresql+asyncpg://corag:corag@postgres:5432/corag
+# Для отдельного пароля полного стека задайте его также в CONTAINER_AMQP_URL.
+# CONTAINER_RABBITMQ_PASSWORD=
 CONTAINER_AMQP_URL=amqp://corag:change-me@rabbitmq/
 QUESTION_MAX_CHARS=2000
 # Адрес управления брокером для проверки подписки OCR в сети Compose
@@ -620,7 +629,6 @@ http {
 
 - [ ] Вставить скриншот Docker Desktop со стеком.
 - [ ] Вставить скриншот nvidia-smi в контейнере.
-- [ ] Заполнить ФИО преподавателя.
 
 ![Стек Compose](img/lr5/compose.png)
 

@@ -11,12 +11,15 @@
 
 ```bash
 docker compose config --quiet
+docker compose build
 docker compose up -d
 docker compose ps -a
 docker compose exec api getent hosts postgres
 docker compose logs migrate
 bash scripts/demo_lr5.sh data/samples/scan_ru.pdf 'Какова предельная энергетическая эффективность для фундаментального гауссова пучка?'
 ```
+
+Для проверки GPU выполнить `docker compose exec ocr-worker nvidia-smi`. В соседнем окне запустить `uv run --package ws-client ws-client --email admin@corag.local`. Команда `docker compose down` сохраняет тома. Вариант с флагом `-v` удаляет их, поэтому для чистого запуска использовано отдельное имя проекта.
 
 Во время показа открыть рядом клиент событий и исходную страницу PDF. В вопросе про сохранность данных сравнить выпуск в первой и последней цитате из вывода. Для просмотра регистрации потребителя достаточно статуса воркера и события ocr.started. Длительную загрузку модели при первом обращении можно увидеть в логе.
 
