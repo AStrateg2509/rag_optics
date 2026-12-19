@@ -1,0 +1,207 @@
+name: ${LR5_PROJECT_NAME:-corag-lr5}
+
+x-app: &app
+  restart: unless-stopped
+  networks: [backend]
+
+x-db: &db
+  DATABASE_URL: ${CONTAINER_DATABASE_URL:?}
+  EMBED_DIM: ${EMBED_DIM:-1024}
+  ECHO_SQL: ${ECHO_SQL:-false}
+
+x-rpc: &rpc
+  RAG_ADDR: rag:${RAG_GRPC_PORT:-50051}
+  RAG_INDEX_TIMEOUT_S: ${RAG_INDEX_TIMEOUT_S:-1800}
+
+x-llm: &llm
+  LLM_BASE_URL: http://llm:11434/v1
+  LLM_MODEL: ${LLM_MODEL:?}
+
+x-gpu: &gpu
+  resources:
+    reservations:
+      devices:
+        - driver: nvidia
+          count: all
+          capabilities: [gpu]
+
+services:
+  postgres:
+    <<: *app
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?}
+      POSTGRES_DB: ${POSTGRES_DB:?}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./deploy/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  rabbitmq:
+    <<: *app
+    hostname: rabbitmq
+    image: rabbitmq:3-management
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:?}
+      RABBITMQ_DEFAULT_PASS: ${CONTAINER_RABBITMQ_PASSWORD:-${RABBITMQ_PASSWORD:?}}
+    volumes:
+      - rabbitdata:/var/lib/rabbitmq
+      - ./deploy/rabbitmq/rabbitmq.conf:/etc/rabbitmq/rabbitmq.conf:ro
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+      interval: 10s
+      timeout: 8s
+      retries: 12
+
+  migrate:
+    networks: [backend]
+    restart: "no"
+    build:
+      context: .
+      dockerfile: services/api/Dockerfile
+      target: migrate
+    environment:
+      <<: *db
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:?}
+    depends_on:
+      postgres: {condition: service_healthy}
+
+  llm:
+    <<: *app
+    image: ollama/ollama:0.40.8
+    environment:
+      OLLAMA_KEEP_ALIVE: ${OLLAMA_KEEP_ALIVE:-30m}
+      OLLAMA_CONTEXT_LENGTH: ${OLLAMA_CONTEXT_LENGTH:-8192}
+    volumes: [ollama:/root/.ollama]
+    deploy: *gpu
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  llm-init:
+    image: ollama/ollama:0.40.8
+    networks: [backend]
+    restart: "no"
+    environment:
+      OLLAMA_HOST: http://llm:11434
+      LLM_MODEL: ${LLM_MODEL:?}
+    entrypoint: ["/bin/sh", "-ec"]
+    command: ['ollama show "$$LLM_MODEL" >/dev/null 2>&1 || exec ollama pull "$$LLM_MODEL"']
+    depends_on:
+      llm: {condition: service_healthy}
+
+  rag:
+    <<: *app
+    build: {context: ., dockerfile: services/rag/Dockerfile}
+    environment:
+      <<: [*db, *llm]
+      RAG_GRPC_PORT: ${RAG_GRPC_PORT:-50051}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      HF_HOME: /models/hf
+      EMBED_DEVICE: cpu
+      EMBED_MODEL: ${EMBED_MODEL:?}
+      EMBED_BATCH: ${EMBED_BATCH:-32}
+      CHUNK_TOKENS: ${CHUNK_TOKENS:-512}
+      CHUNK_OVERLAP: ${CHUNK_OVERLAP:-64}
+      CHUNK_MIN_TOKENS: ${CHUNK_MIN_TOKENS:-50}
+      TOP_K: ${TOP_K:-5}
+      TOP_K_MAX: ${TOP_K_MAX:-20}
+      MIN_SCORE: ${MIN_SCORE:-0.35}
+      SNIPPET_CHARS: ${SNIPPET_CHARS:-300}
+      QUESTION_MAX_CHARS: ${QUESTION_MAX_CHARS:-2000}
+      LLM_API_KEY: ${LLM_API_KEY:-ollama}
+      LLM_TEMPERATURE: ${LLM_TEMPERATURE:-0.1}
+      LLM_TIMEOUT_S: ${LLM_TIMEOUT_S:-90}
+    volumes: [models:/models/hf]
+    healthcheck:
+      start_period: 30m
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      llm-init: {condition: service_completed_successfully}
+
+  api:
+    <<: *app
+    build: {context: ., dockerfile: services/api/Dockerfile, target: api}
+    networks: [frontend, backend]
+    environment:
+      <<: [*db, *rpc]
+      AMQP_URL: ${CONTAINER_AMQP_URL:?}
+      SCANS_DIR: /data/scans
+      API_ROOT_PATH: /api
+      JWT_SECRET: ${JWT_SECRET:?}
+      JWT_TTL_MIN: ${JWT_TTL_MIN:-30}
+      MAX_SCAN_MB: ${MAX_SCAN_MB:-200}
+      RAG_ASK_TIMEOUT_S: ${RAG_ASK_TIMEOUT_S:-120}
+      RAG_SEARCH_TIMEOUT_S: ${RAG_SEARCH_TIMEOUT_S:-15}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    volumes: [scans:/data/scans]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      rabbitmq: {condition: service_healthy}
+      rag: {condition: service_healthy}
+
+  ocr-worker:
+    <<: *app
+    build: {context: ., dockerfile: services/ocr_worker/Dockerfile}
+    environment:
+      <<: [*db, *rpc, *llm]
+      AMQP_URL: ${CONTAINER_AMQP_URL:?}
+      RABBITMQ_MANAGEMENT_URL: ${RABBITMQ_MANAGEMENT_URL:-http://rabbitmq:15672}
+      SCANS_DIR: /data/scans
+      HF_HOME: /models/hf
+      OCR_MODEL: ${OCR_MODEL:?}
+      OCR_DPI: ${OCR_DPI:-200}
+      OCR_MODE: ${OCR_MODE:-tiny}
+      OCR_ATTENTION: ${OCR_ATTENTION:-eager}
+      OCR_UNLOAD_AFTER_JOB: ${OCR_UNLOAD_AFTER_JOB:-true}
+    volumes: [scans:/data/scans:ro, models:/models/hf]
+    deploy: *gpu
+    depends_on:
+      rabbitmq: {condition: service_healthy}
+      rag: {condition: service_healthy}
+
+  notification:
+    <<: *app
+    build: {context: ., dockerfile: services/notification/Dockerfile}
+    networks: [frontend, backend]
+    environment:
+      AMQP_URL: ${CONTAINER_AMQP_URL:?}
+      JWT_SECRET: ${JWT_SECRET:?}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    depends_on:
+      rabbitmq: {condition: service_healthy}
+
+  nginx:
+    image: nginx:stable-alpine
+    restart: unless-stopped
+    networks: [frontend]
+    ports: ["${NGINX_PORT:-80}:80"]
+    volumes:
+      - ./deploy/nginx/nginx.compose.conf:/etc/nginx/nginx.conf:ro
+      - ./deploy/nginx/static:/usr/share/nginx/html:ro
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    depends_on:
+      api: {condition: service_healthy}
+      notification: {condition: service_healthy}
+
+networks:
+  frontend:
+  backend:
+
+volumes:
+  pgdata:
+  rabbitdata:
+  scans:
+  models:
+  ollama:

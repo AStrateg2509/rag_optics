@@ -5,6 +5,7 @@
 Эмбеддинги чанков — случайные нормированные векторы (настоящие появятся в ЛР3).
 """
 
+import argparse
 import asyncio
 import json
 import logging
@@ -215,7 +216,7 @@ async def table_counts() -> dict[str, int]:
         }
 
 
-async def seed() -> None:
+async def seed(*, admin_only: bool = False) -> None:
     settings = SeedSettings()
     rng = np.random.default_rng(42)  # фиксированный seed: одинаковые векторы при каждом запуске
 
@@ -224,6 +225,9 @@ async def seed() -> None:
         admin = await users.get_by_email("admin@corag.local") or await users.create(
             "admin@corag.local", settings.SEED_ADMIN_PASSWORD, "Администратор", UserRole.ADMIN
         )
+        if admin_only:
+            log.info("[seed] администратор готов")
+            return
         if await users.get_by_email("researcher@corag.local") is None:
             await users.create(
                 "researcher@corag.local", settings.SEED_RESEARCHER_PASSWORD, "Исследователь"
@@ -311,7 +315,11 @@ async def seed() -> None:
 
 async def main() -> None:
     try:
-        await seed()
+        parser = argparse.ArgumentParser()
+        parser.add_argument(
+            "--admin-only", action="store_true", help="Создать только администратора"
+        )
+        await seed(admin_only=parser.parse_args().admin_only)
     finally:
         await dispose_engine()
 
