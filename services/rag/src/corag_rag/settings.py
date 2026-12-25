@@ -22,7 +22,7 @@ class RagSettings(BaseSettings):
 
     # --- Эмбеддинги (Jina) ---
     EMBED_MODEL: str = "jinaai/jina-embeddings-v3"
-    # cpu по умолчанию: видеопамять нужна Ollama и DeepSeek-OCR (политика GPU в CLAUDE.md)
+    # По умолчанию Jina работает на CPU, чтобы оставить видеопамять Ollama и DeepSeek-OCR.
     EMBED_DEVICE: Literal["cpu", "cuda"] = "cpu"
     # Та же переменная задаёт колонку chunks.embedding VECTOR(EMBED_DIM) в corag-db
     EMBED_DIM: int = Field(1024, ge=32)

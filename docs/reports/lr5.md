@@ -471,7 +471,7 @@ RAG_INDEX_TIMEOUT_S=1800
 # Порт gRPC-сервера (слушает все интерфейсы)
 RAG_GRPC_PORT=50051
 # Модель эмбеддингов (размерность — EMBED_DIM выше) и устройство:
-# cpu по умолчанию — видеопамять нужна Ollama и DeepSeek-OCR (политика GPU, CLAUDE.md)
+# cpu по умолчанию — видеопамять нужна Ollama и DeepSeek-OCR
 EMBED_MODEL=jinaai/jina-embeddings-v3
 EMBED_DEVICE=cpu
 # Размер пачки при индексации
@@ -626,12 +626,3 @@ http {
     }
 }
 ```
-
-## TODO для автора
-
-- [ ] Вставить скриншот Docker Desktop со стеком.
-- [ ] Вставить скриншот nvidia-smi в контейнере.
-
-![Стек Compose](img/lr5/compose.png)
-
-![Карта NVIDIA в контейнере](img/lr5/gpu.png)

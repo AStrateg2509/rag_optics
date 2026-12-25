@@ -175,7 +175,6 @@ flowchart TB
 async def start_ocr(issue_id: int, admin: AdminUser, service: OcrServiceDep) -> OcrJob:
     """202 Accepted: запрос принят, распознавание выполнит OCR Worker асинхронно."""
     return await service.start(issue_id, admin)
-
 ```
 
 ### Приложение Б. Физическая схема PostgreSQL

@@ -39,7 +39,7 @@
 
 **Аутентификация** проверяет личность (пароль сверяется с bcrypt-хешем), **авторизация** — права (роль). **JWT** состоит из трёх частей base64url — header, payload (`sub`, `role`, `iat`, `exp`) и подписи HMAC-SHA256 (HS256) общим секретом. Payload читается кем угодно, но изменить его без секрета нельзя. В отличие от HS256, RS256 подписывает закрытым ключом и проверяет открытым. JWT не отзывается до истечения срока, поэтому срок короткий (30 мин), а блокировка проверяется по БД при каждом запросе.
 
-**Reverse proxy** (Nginx) принимает запросы от имени бэкендов: раздаёт статику, проксирует `/api/` на API, ограничивает размер тела (`client_max_body_size`) и передаёт адрес клиента в `X-Forwarded-For`. Подробнее — `defense/lr2.md`, раздел 2.
+**Reverse proxy** (Nginx) принимает запросы от имени бэкендов: раздаёт статику, проксирует `/api/` на API, ограничивает размер тела (`client_max_body_size`) и передаёт адрес клиента в `X-Forwarded-For`.
 
 ## 3. Ход выполнения
 
@@ -453,7 +453,7 @@ nginx-1  | 172.18.0.1 "POST /api/issues/18/scan HTTP/1.1" 413 183 upstream=- rt=
 
 Файл 215 МБ отсекает сам Nginx (`upstream=-`, до API запрос не дошёл). Файл от 200 до 210 МБ Nginx пропускает, и тогда 413 в JSON отвечает уже API: на 205 МБ получен `{"detail":"скан больше 200 МБ"}`. При запуске API с `API_ROOT_PATH=/api` Swagger открывается по `http://localhost/api/docs`: страница ссылается на `/api/openapi.json`, в схеме `servers: [{"url": "/api"}]`.
 
-Postman: коллекция `docs/postman/co-rag.postman_collection.json` содержит 23 запроса в папках Auth, Issues, Articles и OCR. Test-скрипты сохраняют `token`, `admin_token`, `issue_id`, `article_id` и `job_id`. Те же запросы (URL, тела, авторизация, ожидаемые коды) выполнены по порядку через Nginx (`base_url = http://localhost/api`) скриптом-эмулятором: все 23 ответа пришли с ожидаемыми кодами. Прогон в самом Postman — см. TODO.
+Postman: коллекция `docs/postman/co-rag.postman_collection.json` содержит 23 запроса в папках Auth, Issues, Articles и OCR. Test-скрипты сохраняют `token`, `admin_token`, `issue_id`, `article_id` и `job_id`. Те же запросы (URL, тела, авторизация, ожидаемые коды) выполнены по порядку через Nginx (`base_url = http://localhost/api`) скриптом-эмулятором: все 23 ответа пришли с ожидаемыми кодами. Запуск коллекции в самом Postman не проверялся.
 
 ![Swagger UI: группы эндпоинтов](img/lr2/swagger.png)
 
@@ -796,14 +796,3 @@ NGINX_PORT=80
     extra_hosts:
       - "host.docker.internal:host-gateway"
 ```
-
----
-
-**TODO для автора перед сдачей:**
-
-- [x] вписать номер PR в шапку после создания PR `lr2-rest-api → main`;
-- [ ] установить `jq` (`sudo apt install -y jq`): без него `scripts/demo_lr2.sh` не запустится;
-- [ ] скриншот Swagger UI `http://localhost:8000/docs` с раскрытыми группами → `docs/reports/img/lr2/swagger.png`;
-- [ ] импортировать коллекцию в Postman, выбрать файл `data/demo/scan.pdf` в запросе «Загрузить PDF-скан», пройти Run collection (все тесты зелёные). Скриншот коллекции и ответа на `POST /articles` → `docs/reports/img/lr2/postman.png`;
-- [ ] скриншот `http://localhost/` (страница Nginx) → `docs/reports/img/lr2/nginx.png`;
-- [ ] пройти репетицию по `defense/lr2.md`, раздел 1.
