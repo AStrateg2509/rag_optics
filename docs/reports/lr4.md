@@ -239,34 +239,33 @@ class OcrProgress(Envelope):
 Листинг А.3 — `services/api/src/corag_api/publishers.py`
 
 ```python
-    async def publish_job(self, job: OcrJobMessage):
-        async with asyncio.timeout(10):
-            topology = await self.connect()
-            await publish(topology.ocr, "ocr.jobs", job)
-        log.info("[api] → ocr.jobs job=%d", job.job_id)
+async def publish_job(self, job: OcrJobMessage):
+    async with asyncio.timeout(10):
+        topology = await self.connect()
+        await publish(topology.ocr, "ocr.jobs", job)
+    log.info("[api] → ocr.jobs job=%d", job.job_id)
 
-    async def publish_event(self, event: EventEnvelope):
-        async with asyncio.timeout(10):
-            topology = await self.connect()
-            await topology.publish_event(event)
-        log.info("[api] → %s", event.event)
+
+async def publish_event(self, event: EventEnvelope):
+    async with asyncio.timeout(10):
+        topology = await self.connect()
+        await topology.publish_event(event)
+    log.info("[api] → %s", event.event)
 ```
 
 Листинг А.4 — `services/ocr_worker/src/corag_ocr/pipeline.py`
 
 ```python
-            for number in range(job.pages_done + 1, total + 1):
-                async with self.ocr_step(job, number):
-                    content = await asyncio.to_thread(self.engine.recognize, path, number)
-                async with self.sessions() as session:
-                    await PageRepository(session).upsert(
-                        job.issue_id, number, content, self.settings.OCR_MODEL
-                    )
-                    await OcrJobRepository(session).inc_progress(job.id)
-                log.info("[ocr] job=%s page=%s/%s chars=%s", job.id, number, total, len(content))
-                await self.publish(
-                    OcrProgress(data=Progress(job_id=job.id, pages_done=number, pages_total=total))
-                )
+for number in range(job.pages_done + 1, total + 1):
+    async with self.ocr_step(job, number):
+        content = await asyncio.to_thread(self.engine.recognize, path, number)
+    async with self.sessions() as session:
+        await PageRepository(session).upsert(job.issue_id, number, content, self.settings.OCR_MODEL)
+        await OcrJobRepository(session).inc_progress(job.id)
+    log.info("[ocr] job=%s page=%s/%s chars=%s", job.id, number, total, len(content))
+    await self.publish(
+        OcrProgress(data=Progress(job_id=job.id, pages_done=number, pages_total=total))
+    )
 ```
 
 Листинг А.5 — `services/ocr_worker/src/corag_ocr/engine.py`
@@ -354,10 +353,3 @@ consumer_timeout = 7200000
             proxy_read_timeout 3600s;
         }
 ```
-
-### TODO для автора перед сдачей
-
-- [ ] Добавить скриншот очередей и сообщений RabbitMQ: ![Очереди](img/lr4/rabbitmq.png).
-- [ ] Добавить скриншот терминалов с клиентами и логами: ![Сервисы](img/lr4/terminals.png).
-- [ ] Добавить скриншот nvidia-smi во время инференса: ![Память GPU](img/lr4/gpu.png).
-- [ ] Вписать ФИО преподавателя и дату сдачи.

@@ -1,0 +1,14 @@
+.*
+/*.md
+/*.docx
+/*.dotm
+**/__pycache__
+*.pyc
+data
+models
+docs
+reports
+defense
+plans
+tests
+postman

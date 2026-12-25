@@ -7,3 +7,10 @@ dependencies = ["corag-db", "corag-contracts", "pydantic-settings", "httpx", "py
 [build-system]
 requires = ["uv_build>=0.12,<0.13"]
 build-backend = "uv_build"
+
+[project.optional-dependencies]
+cu124 = ["torch==2.6.0", "torchvision==0.21.0"]
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cu124", extra = "cu124" }]
+torchvision = [{ index = "pytorch-cu124", extra = "cu124" }]
